@@ -1,0 +1,50 @@
+<!doctype html><!-- limas-lint:ignore -->
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="물소리">
+<meta name="theme-color" content="#0b1216"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><title>물소리</title>
+<style>
+html,body{margin:0;height:100%;background:#0b1216;color:#8fa6b0;font-family:-apple-system,sans-serif;-webkit-user-select:none;user-select:none}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px}
+button{width:min(56vmin,420px);height:min(56vmin,420px);border-radius:50%;border:2px solid #27414d;background:#12202a;color:#b9d3dd;font-size:min(9vmin,60px);font-family:inherit;touch-action:manipulation}
+button.on{background:#0e1a20;border-color:#1b2c35;color:#64808c}button:disabled{opacity:.5}
+p{margin:0;font-size:20px;min-height:28px;text-align:center}
+</style></head><body>
+<button id="b" disabled>준비 중</button><p id="s"></p>
+<script>
+const q=new URLSearchParams(location.search),SRC=q.get('a')||'water-v1.m4a',X=6; // X: 앞뒤 6초 겹침 (파일에 페이드가 들어 있음)
+const b=document.getElementById('b'),s=document.getElementById('s');
+let els=[],cur=0,want=false,t0=0;
+const log=window.__log=[];
+function start(i){const e=els[i];e.currentTime=0;cur=i;log.push([performance.now(),i]);return e.play()}
+function next(i){if(want&&cur===i)start(1-i).catch(()=>{})}
+function ui(){b.textContent=want?'멈춤':'재생';b.classList.toggle('on',want);
+  if(!want){s.textContent='';return}
+  const m=Math.floor((Date.now()-t0)/60000);s.textContent=m<1?'계속 반복 재생 중':'재생 '+(m>=60?Math.floor(m/60)+'시간 ':'')+m%60+'분째'}
+async function on(){want=true;t0=Date.now();
+  const o=els[1-cur];o.muted=true;o.play().then(()=>{if(cur!==els.indexOf(o)){o.pause();o.currentTime=0}o.muted=false}).catch(()=>{o.muted=false}); // 두 번째 소리도 터치할 때 허락받아 둔다
+  try{await start(cur)}catch(e){want=false}
+  if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:'물소리',artwork:[{src:'icon.png',sizes:'512x512',type:'image/png'}]});
+    navigator.mediaSession.setActionHandler('play',resume);navigator.mediaSession.setActionHandler('pause',off)}
+  ui()}
+function off(){want=false;els.forEach(e=>e.pause());ui()}
+function resume(){if(!want)return on();if(els.every(e=>e.paused))els[cur].play().catch(()=>{})}
+b.onclick=()=>want?off():on();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&want)resume()});
+setInterval(()=>{if(want){resume();ui()}},5000);
+async function load(){
+  let r=null,c=null;try{c=await caches.open('water-audio');r=await c.match(SRC)}catch(e){}
+  if(!r){const f=await fetch(SRC);if(!f.ok)throw 0;const n=+f.headers.get('content-length')||0,rd=f.body.getReader(),p=[];let g=0;
+    for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);g+=value.length;if(n)s.textContent='처음 한 번만 내려받습니다 '+Math.min(100,Math.round(g/n*100))+'%'}
+    const bl=new Blob(p,{type:'audio/mp4'});if(n&&g<n)throw 0;r=new Response(bl,{headers:{'content-type':'audio/mp4'}});try{await c.put(SRC,r.clone())}catch(e){}}
+  const u=URL.createObjectURL(new Blob([await r.arrayBuffer()],{type:'audio/mp4'}));
+  els=[0,1].map(i=>{const e=new Audio(u);e.preload='auto';
+    e.addEventListener('timeupdate',()=>{if(e.duration&&e.currentTime>=e.duration-X)next(i)});
+    e.addEventListener('ended',()=>next(i));return e});
+  try{navigator.storage.persist()}catch(e){}
+  b.disabled=false;ui()}
+load().catch(()=>{s.textContent='내려받지 못했습니다. 와이파이를 확인하고 다시 열어 주세요'});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
